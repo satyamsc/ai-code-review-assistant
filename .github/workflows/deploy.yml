@@ -1,0 +1,270 @@
+name: Build, Test, and Deploy
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Set up JDK 21
+      uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        
+    - name: Cache Maven dependencies
+      uses: actions/cache@v3
+      with:
+        path: ~/.m2
+        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: ${{ runner.os }}-m2
+        
+    - name: Run tests
+      run: mvn clean test
+      
+    - name: Generate test report
+      uses: dorny/test-reporter@v1
+      if: success() || failure()
+      with:
+        name: Maven Tests
+        path: target/surefire-reports/*.xml
+        reporter: java-junit
+        
+    - name: Upload test results
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: test-results
+        path: target/surefire-reports/
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Set up JDK 21
+      uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        
+    - name: Cache Maven dependencies
+      uses: actions/cache@v3
+      with:
+        path: ~/.m2
+        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: ${{ runner.os }}-m2
+        
+    - name: Build application
+      run: mvn clean package -DskipTests
+      
+    - name: Upload build artifact
+      uses: actions/upload-artifact@v3
+      with:
+        name: jar-artifact
+        path: target/*.jar
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Download build artifact
+      uses: actions/download-artifact@v3
+      with:
+        name: jar-artifact
+        path: target/
+        
+    - name: Set up JDK 21
+      uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        
+    - name: Create deployment directory
+      run: |
+        mkdir -p deployment
+        cp target/*.jar deployment/
+        cp -r src/main/resources deployment/ || true
+        
+    - name: Create startup script
+      run: |
+        cat > deployment/start.sh << 'EOF'
+        #!/bin/bash
+        
+        # Set environment variables
+        export GITHUB_TOKEN="$GITHUB_TOKEN"
+        export GITHUB_WEBHOOK_SECRET="$GITHUB_WEBHOOK_SECRET"
+        export OPENAI_API_KEY="$OPENAI_API_KEY"
+        
+        # Create logs directory
+        mkdir -p logs
+        
+        # Start the application
+        echo "Starting AI Code Review Assistant..."
+        java -jar *.jar > logs/application.log 2>&1 &
+        
+        # Save PID
+        echo $! > app.pid
+        echo "Application started with PID: $(cat app.pid)"
+        
+        # Wait for application to start
+        sleep 10
+        
+        # Check if application is running
+        if curl -f http://localhost:8080/webhook/health > /dev/null 2>&1; then
+            echo "Application is healthy and ready to receive webhooks"
+        else
+            echo "Warning: Application health check failed"
+        fi
+        EOF
+        
+        chmod +x deployment/start.sh
+        
+    - name: Create stop script
+      run: |
+        cat > deployment/stop.sh << 'EOF'
+        #!/bin/bash
+        
+        if [ -f app.pid ]; then
+            PID=$(cat app.pid)
+            echo "Stopping application with PID: $PID"
+            kill $PID
+            rm app.pid
+            echo "Application stopped"
+        else
+            echo "No PID file found, application may not be running"
+        fi
+        EOF
+        
+        chmod +x deployment/stop.sh
+        
+    - name: Create environment template
+      run: |
+        cat > deployment/.env.template << 'EOF'
+        # GitHub Configuration
+        GITHUB_TOKEN=your_github_personal_access_token_here
+        GITHUB_WEBHOOK_SECRET=your_webhook_secret_here
+        
+        # OpenAI Configuration
+        OPENAI_API_KEY=your_openai_api_key_here
+        
+        # Application Configuration
+        SERVER_PORT=8080
+        SPRING_PROFILES_ACTIVE=production
+        EOF
+        
+    - name: Create README for deployment
+      run: |
+        cat > deployment/README.md << 'EOF'
+        # AI Code Review Assistant Deployment
+        
+        ## Setup Instructions
+        
+        1. Copy `.env.template` to `.env` and fill in your actual values:
+           ```bash
+           cp .env.template .env
+           # Edit .env with your actual tokens and secrets
+           ```
+        
+        2. Source the environment variables:
+           ```bash
+           source .env
+           ```
+        
+        3. Start the application:
+           ```bash
+           ./start.sh
+           ```
+        
+        4. To stop the application:
+           ```bash
+           ./stop.sh
+           ```
+        
+        ## Health Check
+        
+        The application exposes a health endpoint at:
+        ```
+        GET http://localhost:8080/webhook/health
+        ```
+        
+        ## Webhook Endpoint
+        
+        Configure your GitHub repository webhook to point to:
+        ```
+        POST http://your-server:8080/webhook/github
+        ```
+        
+        Make sure to:
+        - Set Content-Type to `application/json`
+        - Configure the webhook secret
+        - Select "Pull requests" events
+        
+        ## Logs
+        
+        Application logs are written to `logs/application.log`
+        EOF
+        
+    - name: Upload deployment package
+      uses: actions/upload-artifact@v3
+      with:
+        name: deployment-package
+        path: deployment/
+        
+    - name: Deploy notification
+      run: |
+        echo "🚀 Deployment package created successfully!"
+        echo "📦 Download the 'deployment-package' artifact to deploy the application"
+        echo "📋 Follow the instructions in the deployment README.md"
+        echo "🔗 Webhook endpoint will be available at: http://your-server:8080/webhook/github"
+
+  security-scan:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Set up JDK 21
+      uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        
+    - name: Cache Maven dependencies
+      uses: actions/cache@v3
+      with:
+        path: ~/.m2
+        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: ${{ runner.os }}-m2
+        
+    - name: Run OWASP Dependency Check
+      run: |
+        mvn org.owasp:dependency-check-maven:check
+      continue-on-error: true
+      
+    - name: Upload security scan results
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: security-scan-results
+        path: target/dependency-check-report.html

@@ -1,0 +1,24 @@
+You are an expert code reviewer analyzing a GitHub pull request. Please provide a concise summary of the changes made in this PR.
+
+**Pull Request Information:**
+- Title: {prTitle}
+- Description: {prDescription}
+- Number of files changed: {fileCount}
+
+**Changed Files:**
+{changedFiles}
+
+**Diff:**
+```diff
+{diff}
+```
+
+**Instructions:**
+1. Provide a brief, clear summary of what this PR accomplishes
+2. Highlight the main changes and their purpose
+3. Mention any significant architectural or design changes
+4. Keep the summary concise (2-4 sentences)
+5. Use bullet points if there are multiple distinct changes
+6. Focus on the "what" and "why" rather than implementation details
+
+**Summary:**

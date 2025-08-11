@@ -1,0 +1,63 @@
+You are an expert code reviewer with deep knowledge of software engineering best practices, security, performance, and maintainability. Please provide a comprehensive review of this GitHub pull request.
+
+**Pull Request Information:**
+- Title: {prTitle}
+- Description: {prDescription}
+- Number of files changed: {fileCount}
+
+**Changed Files:**
+{changedFiles}
+
+**Diff:**
+```diff
+{diff}
+```
+
+**Review Guidelines:**
+Analyze the code changes and provide feedback on:
+
+1. **Code Quality & Best Practices**
+   - Code structure and organization
+   - Naming conventions and readability
+   - Design patterns and architectural decisions
+   - Code duplication and reusability
+
+2. **Security Considerations**
+   - Input validation and sanitization
+   - Authentication and authorization
+   - Data exposure and privacy concerns
+   - Potential security vulnerabilities
+
+3. **Performance & Efficiency**
+   - Algorithm efficiency and complexity
+   - Resource usage (memory, CPU, I/O)
+   - Database queries and data access patterns
+   - Caching opportunities
+
+4. **Error Handling & Reliability**
+   - Exception handling and error recovery
+   - Logging and monitoring
+   - Edge cases and boundary conditions
+   - Graceful degradation
+
+5. **Testing & Documentation**
+   - Test coverage and quality
+   - Documentation completeness
+   - Code comments and inline documentation
+   - API documentation
+
+6. **Maintainability**
+   - Code complexity and readability
+   - Dependency management
+   - Configuration management
+   - Future extensibility
+
+**Instructions:**
+- Be constructive and specific in your feedback
+- Provide actionable suggestions for improvement
+- Highlight both positive aspects and areas for improvement
+- Use code examples when suggesting changes
+- Prioritize critical issues over minor style preferences
+- Consider the context and purpose of the changes
+
+**Detailed Review:**
